@@ -81,7 +81,10 @@ export interface Numbers {
   topics: { value: string; count: number }[];
   confusionThemes: { value: string; count: number }[];
   who: { value: string; count: number }[];
+  region: { value: string; count: number }[];
   cameWith: { value: string; count: number }[];
+  purpose: { value: string; count: number }[];
+  stage: { value: string; count: number }[];
   nextStep: { value: string; count: number }[];
 }
 
@@ -102,9 +105,12 @@ type HistoryMessage = { role: "user" | "counselor"; text: string };
 
 type FormPayload = {
   who?: string;
+  region?: string;
+  stateText?: string;
   cameWith?: string;
-  nextStep?: string;
-  useful?: string;
+  purpose?: string;
+  stage?: string;
+  triedText?: string;
   confusionText?: string;
 };
 
@@ -129,10 +135,13 @@ export const api = {
     message: string;
     history: HistoryMessage[];
   }) => call<CounselResult>("counsel", args),
-  recordUsefulness: (args: { rating: "yes" | "partly" | "no" }) =>
-    call<OkResult>("recordUsefulness", args),
   submitFeedbackForm: (args: FormPayload) =>
     call<FormSubmitResult>("submitFeedbackForm", args),
+  submitAfterForm: (args: {
+    nextStep?: "clear" | "sort_of" | "not_yet";
+    useful?: "yes" | "partly" | "no";
+    unclearText?: string;
+  }) => call<OkResult>("submitAfterForm", args),
   refineQuestion: (args: {
     sessionId: string;
     question: string;

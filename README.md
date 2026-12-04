@@ -15,7 +15,7 @@ and the door reopens tomorrow — a closed door, never a bill.
 
 Basic counsel is open to everyone. Searched answers — the ones that go out to the
 live web for sources — are the scarce resource, so they ask something first: fill
-in the short general form (four of its five questions) and the counselor sharpens
+in the short general form (six of its seven questions) and the counselor sharpens
 your question, with your own answers woven in, into one well-rounded question.
 That edited question is what gets searched.
 
@@ -23,9 +23,10 @@ That edited question is what gets searched.
 
 Conversations live in the visitor's own browser and nowhere else. The server keeps
 only anonymous counts: how many conversations, how many plans, what topics, what
-confused people, whether it helped. The one written answer on the form is counted
-into a theme and discarded — never stored. There is nothing here to breach,
-because there is almost nothing here.
+confused people, whether it helped. The written lines on the forms are counted
+into themes and discarded, or — a state, what someone already tried — used once
+to shape a searched question and never stored at all. There is nothing here to
+breach, because there is almost nothing here.
 
 ## Learn to run your own
 

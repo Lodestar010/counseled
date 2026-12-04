@@ -25,7 +25,8 @@ CREATE TABLE daily_counters (
 );
 
 -- Enum-only tallies: category is one of "topic" | "confusion_theme" |
--- "who" | "came_with" | "next_step"; value is the enum member.
+-- "who" | "region" | "came_with" | "purpose" | "stage" | "next_step";
+-- value is the enum member.
 CREATE TABLE category_counts (
   category TEXT NOT NULL,
   value TEXT NOT NULL,

@@ -22,7 +22,7 @@
 //
 // Search gate: basic counsel is free and ungated for everyone.
 // Searched answers are the scarce resource, so they are gated — the
-// general form filled to at least 75% (4 of its 5 questions) unlocks
+// general form filled to at least 75% (6 of its 7 questions) unlocks
 // them, and the counselor first edits the visitor's question using the
 // form's context into a well-rounded question, shown to the visitor;
 // that edited question — never the visitor's conversation — is what is
@@ -56,10 +56,11 @@ const MAX_MESSAGES_PER_SESSION = 40;
 // provides 1,000 search credits a month, and one basic search runs per
 // searched answer, so 30 a day keeps the month inside that pool.
 const DAILY_SEARCH_CAP = 30;
-// The general form has five questions; searched answers unlock at 75%
-// completion — four of the five answered.
-const FORM_FIELD_COUNT = 5;
-const GATE_REQUIRED_FIELDS = 4;
+// The general form has seven questions; searched answers unlock at 75%
+// completion — six of the seven answered (five of seven is 71%, below
+// the line).
+const FORM_FIELD_COUNT = 7;
+const GATE_REQUIRED_FIELDS = 6;
 
 // The counselor's engine. The reply budget is 8192 tokens: this model
 // thinks before it answers, and a smaller budget was measured cutting
@@ -92,6 +93,14 @@ const WHO_VALUES = ["just_starting", "running_small", "student", "just_curious"]
 const CAME_WITH_VALUES = ["idea", "problem", "decision", "learning_ai"];
 const NEXT_STEP_VALUES = ["clear", "sort_of", "not_yet"];
 const USEFUL_VALUES = ["yes", "partly", "no"];
+const REGION_VALUES = ["us", "canada", "uk", "eu", "elsewhere"];
+const PURPOSE_VALUES = [
+  "start_something",
+  "fix_problem",
+  "make_decision",
+  "learn_something",
+];
+const STAGE_VALUES = ["not_started", "stuck", "nearly_there"];
 
 const WHO_CONTEXT = {
   just_starting: "just starting out",
@@ -105,10 +114,23 @@ const CAME_WITH_CONTEXT = {
   decision: "a decision",
   learning_ai: "learning AI itself",
 };
-const NEXT_STEP_CONTEXT = {
-  clear: "already has a clear next step in mind",
-  sort_of: "sort of has a next step",
-  not_yet: "does not have a next step yet",
+const REGION_CONTEXT = {
+  us: "in the United States",
+  canada: "in Canada",
+  uk: "in the United Kingdom",
+  eu: "in the European Union",
+  elsewhere: "outside the US, Canada, the UK, and the EU",
+};
+const PURPOSE_CONTEXT = {
+  start_something: "to start something",
+  fix_problem: "to fix a problem",
+  make_decision: "to make a decision",
+  learn_something: "to learn something",
+};
+const STAGE_CONTEXT = {
+  not_started: "they haven't started yet",
+  stuck: "they have started and are stuck",
+  nearly_there: "they are nearly there",
 };
 
 // ---------------------------------------------------------------------------
@@ -134,7 +156,7 @@ const SESSION_LIMIT_MESSAGE =
 
 const REFINE_SYSTEM = [
   "You are CounselEd, a free counselor for beginners. A visitor has asked a question and filled in a short general form. Your one job here: edit their question into a single well-rounded question that a search could answer well.",
-  "Use the form context to make the question specific: who is asking, what they came in with, and what is confusing them. Keep the visitor's own intent and plain words wherever they work; add only the specifics that make the question answerable — the situation, the goal, and any constraint the context gives you.",
+  "Use the form context to make the question specific: who is asking, where they are, what they came in with, what it is for, where they are in it, what they have already tried, and what is confusing them. Keep the visitor's own intent and plain words wherever they work; add only the specifics that make the question answerable — the situation, the goal, and any constraint the context gives you.",
   "Return exactly one question, ending with a question mark. No preamble, no explanation, no list of options.",
 ].join(" ");
 
@@ -151,7 +173,7 @@ const SEARCH_CAPACITY_MESSAGE =
   "Today's searched answers are used up — they run on a smaller daily allowance than regular counsel, and today's is spent. Regular counsel is still open, and searched answers return tomorrow.";
 
 const GATE_LOCKED_MESSAGE =
-  "Searched answers open once the general form is filled in to 75% — four of its five questions. Your answers so far are saved on this device; finish the form and the search is yours.";
+  "Searched answers open once the general form is filled in to 75% — six of its seven questions. Your answers so far are saved on this device; finish the form and the search is yours.";
 
 const UNAVAILABLE_COUNSEL_MESSAGE =
   "I can't answer just this moment — the free service I run on is having a hiccup. Your words are safe on your device; please try again in a little while.";
@@ -176,15 +198,19 @@ function chicagoDay(now = new Date()) {
 
 class InvalidRequest extends Error {}
 
-// How many of the form's five questions are answered. The written line
-// counts when it carries any text; only its length matters here — the
-// line itself is never stored by the gate actions.
+// How many of the form's seven questions are answered. The written
+// lines count when they carry any text; only their length matters
+// here — the lines themselves are never stored by the gate actions.
+// The optional state line rides inside the "where are you" question
+// and does not count on its own.
 function formAnsweredCount(form) {
   let n = 0;
   if (form.who) n += 1;
+  if (form.region) n += 1;
   if (form.cameWith) n += 1;
-  if (form.nextStep) n += 1;
-  if (form.useful) n += 1;
+  if (form.purpose) n += 1;
+  if (form.stage) n += 1;
+  if (form.triedText && form.triedText.trim().length > 0) n += 1;
   if (form.confusionText && form.confusionText.trim().length > 0) n += 1;
   return n;
 }
@@ -192,10 +218,21 @@ function formAnsweredCount(form) {
 function formContextLines(form) {
   const lines = [];
   if (form.who) lines.push(`Who they are: ${WHO_CONTEXT[form.who] ?? form.who}.`);
+  if (form.region) {
+    let place = `Where they are: ${REGION_CONTEXT[form.region] ?? form.region}`;
+    if (form.stateText) place += ` — ${form.stateText}`;
+    lines.push(`${place}.`);
+  }
   if (form.cameWith)
     lines.push(`What they came in with: ${CAME_WITH_CONTEXT[form.cameWith] ?? form.cameWith}.`);
-  if (form.nextStep)
-    lines.push(`Next step so far: ${NEXT_STEP_CONTEXT[form.nextStep] ?? form.nextStep}.`);
+  if (form.purpose)
+    lines.push(`What this is for: ${PURPOSE_CONTEXT[form.purpose] ?? form.purpose}.`);
+  if (form.stage)
+    lines.push(`Where they are in it: ${STAGE_CONTEXT[form.stage] ?? form.stage}.`);
+  if (form.triedText && form.triedText.trim().length > 0)
+    lines.push(
+      `What they have already tried, in their own words: "${form.triedText.trim()}"`,
+    );
   if (form.confusionText && form.confusionText.trim().length > 0)
     lines.push(
       `In their own words, the most confusing part: "${form.confusionText.trim()}"`,
@@ -241,12 +278,20 @@ function validForm(raw) {
   const form = {};
   const who = optEnum(raw.who, WHO_VALUES);
   if (who !== undefined) form.who = who;
+  const region = optEnum(raw.region, REGION_VALUES);
+  if (region !== undefined) form.region = region;
+  if (raw.stateText !== undefined) {
+    form.stateText = reqString(raw.stateText, { max: 60, trim: true });
+  }
   const cameWith = optEnum(raw.cameWith, CAME_WITH_VALUES);
   if (cameWith !== undefined) form.cameWith = cameWith;
-  const nextStep = optEnum(raw.nextStep, NEXT_STEP_VALUES);
-  if (nextStep !== undefined) form.nextStep = nextStep;
-  const useful = optEnum(raw.useful, USEFUL_VALUES);
-  if (useful !== undefined) form.useful = useful;
+  const purpose = optEnum(raw.purpose, PURPOSE_VALUES);
+  if (purpose !== undefined) form.purpose = purpose;
+  const stage = optEnum(raw.stage, STAGE_VALUES);
+  if (stage !== undefined) form.stage = stage;
+  if (raw.triedText !== undefined) {
+    form.triedText = reqString(raw.triedText, { max: 280, trim: true });
+  }
   if (raw.confusionText !== undefined) {
     form.confusionText = reqString(raw.confusionText, { max: 280, trim: true });
   }
@@ -465,8 +510,29 @@ async function tavilySearch(env, query) {
     .filter((r) => r.url.length > 0);
 }
 
+// Classifies one short written line into a confusion theme. The line
+// itself is never stored — only the theme enum is counted. Used by the
+// general form's confusing-part line and by the after-form's
+// still-unclear line.
+async function classifyConfusionTheme(env, text) {
+  try {
+    const content = await aiRun(
+      env,
+      "You classify short feedback lines into fixed themes. Choose the closest fit; use other only when nothing fits at all." +
+        THEME_FORMAT,
+      `A beginner who used a free counseling service wrote this about what confuses them, or what is still unclear: "${text}". Classify it into the single best-fitting theme.`,
+    );
+    const parsed = parseJsonObject(content);
+    return parsed && CONFUSION_THEMES.includes(parsed.theme)
+      ? parsed.theme
+      : "other";
+  } catch {
+    return "other";
+  }
+}
+
 // ---------------------------------------------------------------------------
-// The nine actions.
+// The ten actions.
 // ---------------------------------------------------------------------------
 
 function emptyTotals() {
@@ -654,42 +720,59 @@ const Actions = {
 
   // Records the general form's answers as enums only, at whatever
   // completion the visitor has reached, and returns the search-gate
-  // status (75% — four of five — unlocks searched answers). The
-  // optional free-text line is classified into a theme and discarded —
-  // the line itself is never stored.
+  // status (75% — six of seven — unlocks searched answers). The
+  // confusing-part line is classified into a theme and discarded; the
+  // state line and the already-tried line are context for shaping a
+  // searched question and are never stored either.
   async submitFeedbackForm(ctx, args) {
     const form = validForm(args);
     let theme = null;
     if (form.confusionText && form.confusionText.length > 0) {
-      try {
-        const content = await aiRun(
-          ctx.env,
-          "You classify short feedback lines into fixed themes. Choose the closest fit; use other only when nothing fits at all." +
-            THEME_FORMAT,
-          `A beginner who used a free counseling service wrote this about the most confusing part of getting started: "${form.confusionText}". Classify it into the single best-fitting theme.`,
-        );
-        const parsed = parseJsonObject(content);
-        theme =
-          parsed && CONFUSION_THEMES.includes(parsed.theme)
-            ? parsed.theme
-            : "other";
-      } catch {
-        theme = "other";
-      }
+      theme = await classifyConfusionTheme(ctx.env, form.confusionText);
     }
 
     if (ctx.db) {
       const day = chicagoDay();
       await ensureDay(ctx.db, day);
-      const assignments = ["forms_submitted = forms_submitted + 1"];
-      if (form.useful) assignments.push(usefulAssignment(form.useful)[0]);
-      await bumpDay(ctx.db, day, assignments.join(", "), []);
+      await bumpDay(ctx.db, day, "forms_submitted = forms_submitted + 1", []);
       if (form.who) await bumpCategory(ctx.db, "who", form.who);
+      if (form.region) await bumpCategory(ctx.db, "region", form.region);
       if (form.cameWith) await bumpCategory(ctx.db, "came_with", form.cameWith);
-      if (form.nextStep) await bumpCategory(ctx.db, "next_step", form.nextStep);
+      if (form.purpose) await bumpCategory(ctx.db, "purpose", form.purpose);
+      if (form.stage) await bumpCategory(ctx.db, "stage", form.stage);
       if (theme) await bumpCategory(ctx.db, "confusion_theme", theme);
     }
     return { ok: true, gate: gateStatus(formAnsweredCount(form)) };
+  },
+
+  // Records the after-form — the kind little measure asked after an
+  // answer: whether the visitor has a next step now, whether it was
+  // useful, and what is still unclear. The usefulness answer lands in
+  // the same daily counters the numbers page shows, so the measure
+  // keeps its meaning; the next-step answer is counted as a category;
+  // the written line is classified into a theme and discarded.
+  async submitAfterForm(ctx, args) {
+    const nextStep = optEnum(args.nextStep, NEXT_STEP_VALUES);
+    const useful = optEnum(args.useful, USEFUL_VALUES);
+    const unclearText =
+      args.unclearText !== undefined
+        ? reqString(args.unclearText, { max: 280, trim: true })
+        : "";
+    let theme = null;
+    if (unclearText.length > 0) {
+      theme = await classifyConfusionTheme(ctx.env, unclearText);
+    }
+    if (ctx.db) {
+      const day = chicagoDay();
+      await ensureDay(ctx.db, day);
+      if (useful) {
+        const [assignment] = usefulAssignment(useful);
+        await bumpDay(ctx.db, day, assignment, []);
+      }
+      if (nextStep) await bumpCategory(ctx.db, "next_step", nextStep);
+      if (theme) await bumpCategory(ctx.db, "confusion_theme", theme);
+    }
+    return { ok: true };
   },
 
   // The search gate's first half: with the general form at 75% or
@@ -1005,7 +1088,10 @@ const Actions = {
         topics: [],
         confusionThemes: [],
         who: [],
+        region: [],
         cameWith: [],
+        purpose: [],
+        stage: [],
         nextStep: [],
       };
     }
@@ -1054,7 +1140,10 @@ const Actions = {
       topics: pick("topic"),
       confusionThemes: pick("confusion_theme"),
       who: pick("who"),
+      region: pick("region"),
       cameWith: pick("came_with"),
+      purpose: pick("purpose"),
+      stage: pick("stage"),
       nextStep: pick("next_step"),
     };
   },

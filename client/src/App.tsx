@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type ApiResponse } from "./api";
 
@@ -38,36 +38,55 @@ type Topic =
   | "confidence_mindset"
   | "other";
 type Who = "just_starting" | "running_small" | "student" | "just_curious";
+type Region = "us" | "canada" | "uk" | "eu" | "elsewhere";
 type CameWith = "idea" | "problem" | "decision" | "learning_ai";
+type Purpose =
+  | "start_something"
+  | "fix_problem"
+  | "make_decision"
+  | "learn_something";
+type Stage = "not_started" | "stuck" | "nearly_there";
 type NextStep = "clear" | "sort_of" | "not_yet";
 type Useful = "yes" | "partly" | "no";
 
 // The general form's answers, kept on the visitor's device. They are the
 // context the counselor edits a searched question with, and their
-// completion is what unlocks searched answers.
+// completion is what unlocks searched answers. Every question on the
+// form feeds that shaping — the measure questions live on the little
+// after-form instead, asked once an answer exists to judge.
 type FormAnswers = {
   who: Who | null;
+  region: Region | null;
+  state: string;
   cameWith: CameWith | null;
-  nextStep: NextStep | null;
-  useful: Useful | null;
+  purpose: Purpose | null;
+  stage: Stage | null;
+  tried: string;
   confusion: string;
 };
 
 const EMPTY_ANSWERS: FormAnswers = {
   who: null,
+  region: null,
+  state: "",
   cameWith: null,
-  nextStep: null,
-  useful: null,
+  purpose: null,
+  stage: null,
+  tried: "",
   confusion: "",
 };
 
-// Mirrors the server's count: the written line counts when it has text.
+// Mirrors the server's count: a written line counts when it has text.
+// The state line rides inside "Where are you?" and does not count on
+// its own.
 function answeredCount(a: FormAnswers): number {
   let n = 0;
   if (a.who) n += 1;
+  if (a.region) n += 1;
   if (a.cameWith) n += 1;
-  if (a.nextStep) n += 1;
-  if (a.useful) n += 1;
+  if (a.purpose) n += 1;
+  if (a.stage) n += 1;
+  if (a.tried.trim().length > 0) n += 1;
   if (a.confusion.trim().length > 0) n += 1;
   return n;
 }
@@ -76,18 +95,21 @@ function gateFromAnswers(a: FormAnswers): GateStatus {
   const n = answeredCount(a);
   return {
     answeredCount: n,
-    fieldCount: 5,
-    percent: Math.round((n / 5) * 100),
-    unlocked: n >= 4,
+    fieldCount: 7,
+    percent: Math.round((n / 7) * 100),
+    unlocked: n >= 6,
   };
 }
 
 function formPayload(a: FormAnswers) {
   return {
     ...(a.who ? { who: a.who } : {}),
+    ...(a.region ? { region: a.region } : {}),
+    ...(a.state.trim() ? { stateText: a.state.trim() } : {}),
     ...(a.cameWith ? { cameWith: a.cameWith } : {}),
-    ...(a.nextStep ? { nextStep: a.nextStep } : {}),
-    ...(a.useful ? { useful: a.useful } : {}),
+    ...(a.purpose ? { purpose: a.purpose } : {}),
+    ...(a.stage ? { stage: a.stage } : {}),
+    ...(a.tried.trim() ? { triedText: a.tried.trim() } : {}),
     ...(a.confusion.trim() ? { confusionText: a.confusion.trim() } : {}),
   };
 }
@@ -101,9 +123,12 @@ function loadAnswers(): FormAnswers {
     const p = parsed as Partial<FormAnswers>;
     return {
       who: typeof p.who === "string" ? (p.who as Who) : null,
+      region: typeof p.region === "string" ? (p.region as Region) : null,
+      state: typeof p.state === "string" ? p.state : "",
       cameWith: typeof p.cameWith === "string" ? (p.cameWith as CameWith) : null,
-      nextStep: typeof p.nextStep === "string" ? (p.nextStep as NextStep) : null,
-      useful: typeof p.useful === "string" ? (p.useful as Useful) : null,
+      purpose: typeof p.purpose === "string" ? (p.purpose as Purpose) : null,
+      stage: typeof p.stage === "string" ? (p.stage as Stage) : null,
+      tried: typeof p.tried === "string" ? p.tried : "",
       confusion: typeof p.confusion === "string" ? p.confusion : "",
     };
   } catch {
@@ -124,9 +149,12 @@ const SESSION_KEY = "counseled-session-v1";
 const PLAN_KEY = "counseled-plan-v1";
 const PLAN_TOPIC_KEY = "counseled-plan-topic-v1";
 const SHARED_KEY = "counseled-shared-plan-v1";
-const TAPPED_KEY = "counseled-tapped-v1";
 const FORM_KEY = "counseled-form-done-v1";
 const FORM_ANSWERS_KEY = "counseled-form-answers-v1";
+// Which counselor replies the after-form has been answered for, keyed by
+// the reply's place in the on-device thread. Once per answer, at either
+// door — after the reply, or at the plan's save.
+const AFTER_ANSWERS_KEY = "counseled-after-answers-v1";
 const VISIT_KEY = "counseled-visit-counted";
 
 const TOPIC_LABELS: Record<string, string> = {
@@ -164,9 +192,30 @@ const CAME_LABELS: Record<string, string> = {
   learning_ai: "Learning AI itself",
 };
 
+const REGION_LABELS: Record<string, string> = {
+  us: "United States",
+  canada: "Canada",
+  uk: "United Kingdom",
+  eu: "European Union",
+  elsewhere: "Somewhere else",
+};
+
+const PURPOSE_LABELS: Record<string, string> = {
+  start_something: "Start something",
+  fix_problem: "Fix a problem",
+  make_decision: "Make a decision",
+  learn_something: "Learn something",
+};
+
+const STAGE_LABELS: Record<string, string> = {
+  not_started: "Haven't started",
+  stuck: "Started and stuck",
+  nearly_there: "Nearly there",
+};
+
 const NEXT_LABELS: Record<string, string> = {
-  clear: "Yes — clear",
-  sort_of: "Sort of",
+  clear: "Yes",
+  sort_of: "Partly",
   not_yet: "Not yet",
 };
 
@@ -182,6 +231,25 @@ function newSessionId(): string {
     return crypto.randomUUID();
   } catch {
     return `s-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+  }
+}
+
+// Which counselor replies the after-form has been answered for, keyed
+// by the reply's index in the thread. Stored on-device with the thread.
+function loadAfterAnswers(): Record<string, true> {
+  try {
+    const raw = localStorage.getItem(AFTER_ANSWERS_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
+      return {};
+    const out: Record<string, true> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (v === true) out[k] = true;
+    }
+    return out;
+  } catch {
+    return {};
   }
 }
 
@@ -332,13 +400,9 @@ function CounselView({
       return null;
     }
   });
-  const [tapped, setTapped] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(TAPPED_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
+  const [afterAnswers, setAfterAnswers] =
+    useState<Record<string, true>>(() => loadAfterAnswers());
+  const [saveAskOpen, setSaveAskOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [answers, setAnswers] = useState<FormAnswers>(() => loadAnswers());
   const [searchDraft, setSearchDraft] = useState("");
@@ -380,6 +444,31 @@ function CounselView({
   }, [thread]);
 
   const hasCounselorReply = thread.some((m) => m.role === "counselor");
+  // The after-form is keyed to the newest counselor reply: once it is
+  // answered for that reply — at either door — it shows nowhere for
+  // that reply again; a new reply earns a fresh ask.
+  const latestReplyIndex = thread.reduce(
+    (acc, m, i) => (m.role === "counselor" ? i : acc),
+    -1,
+  );
+  const latestReplyKey =
+    latestReplyIndex >= 0 ? String(latestReplyIndex) : null;
+  const afterAnswered =
+    latestReplyKey !== null && afterAnswers[latestReplyKey] === true;
+
+  function markAfterAnswered() {
+    if (latestReplyKey === null) return;
+    const next: Record<string, true> = {
+      ...afterAnswers,
+      [latestReplyKey]: true,
+    };
+    setAfterAnswers(next);
+    try {
+      localStorage.setItem(AFTER_ANSWERS_KEY, JSON.stringify(next));
+    } catch {
+      // Non-fatal: the on-screen state still holds for this visit.
+    }
+  }
   const dayUsedUp = remaining !== undefined && remaining <= 0;
 
   // Applies one counsel-style result to the thread. Returns false when
@@ -534,38 +623,15 @@ function CounselView({
     },
   });
 
-  const usefulnessMutation = useMutation({
-    mutationFn: async (rating: "yes" | "partly" | "no") =>
-      api.recordUsefulness({ rating }),
-    onSuccess: () => {
-      setTapped(true);
-      try {
-        localStorage.setItem(TAPPED_KEY, "1");
-      } catch {
-        // Non-fatal.
-      }
-      void queryClient.invalidateQueries({ queryKey: ["numbers"] });
-    },
-    onError: (error) => {
-      setNotice(
-        error instanceof Error
-          ? error.message
-          : "That tap didn't go through — thank you for trying.",
-      );
-    },
-  });
-
   const shareMutation = useMutation({
-    // Sharing sends only the pattern: the shared count (always), the
-    // plan's topic when the counselor classified that reply, and the
-    // visitor's usefulness answer from the general form when they gave
-    // one. The plan text itself never leaves this device — the planText
-    // argument is used only to remember, locally, which plan was shared.
+    // Sharing sends only the pattern: the shared count (always) and the
+    // plan's topic when the counselor classified that reply. The plan
+    // text itself never leaves this device — the planText argument is
+    // used only to remember, locally, which plan was shared.
     mutationFn: async (planText: string) => {
       void planText;
       return api.shareSnapshot({
         ...(planTopic ? { topic: planTopic } : {}),
-        ...(answers.useful ? { useful: answers.useful } : {}),
       });
     },
     onSuccess: (_data, planText) => {
@@ -604,7 +670,8 @@ function CounselView({
     setPlan(null);
     setPlanTopic(null);
     setSharedPlan(null);
-    setTapped(false);
+    setAfterAnswers({});
+    setSaveAskOpen(false);
     setDraft("");
     setNotice(null);
     setSendError(null);
@@ -621,7 +688,7 @@ function CounselView({
       localStorage.removeItem(PLAN_KEY);
       localStorage.removeItem(PLAN_TOPIC_KEY);
       localStorage.removeItem(SHARED_KEY);
-      localStorage.removeItem(TAPPED_KEY);
+      localStorage.removeItem(AFTER_ANSWERS_KEY);
       localStorage.removeItem(FORM_KEY);
       localStorage.removeItem(FORM_ANSWERS_KEY);
       localStorage.setItem(SESSION_KEY, id);
@@ -632,6 +699,7 @@ function CounselView({
 
   function saveCopy() {
     if (!plan) return;
+    setSaveAskOpen(true);
     const blob = new Blob(
       [`CounselEd — your plan\n\n${plan}\n`],
       { type: "text/plain" },
@@ -806,42 +874,21 @@ function CounselView({
         </form>
       </section>
 
-      {hasCounselorReply && !tapped && (
+      {latestReplyKey !== null && !afterAnswered && (
         <section
-          aria-label="Was this useful"
+          aria-label="Before you go"
           className="mt-10 border-t border-[var(--border)] pt-6"
         >
-          <p className="font-[family-name:var(--font-display)] text-lg">
-            Was this useful?
-          </p>
-          <div className="mt-3 flex gap-2">
-            {(
-              [
-                ["yes", "Yes"],
-                ["partly", "Partly"],
-                ["no", "No"],
-              ] as const
-            ).map(([value, text]) => (
-              <button
-                key={value}
-                type="button"
-                disabled={usefulnessMutation.isPending}
-                onClick={() => usefulnessMutation.mutate(value)}
-                className="min-h-11 flex-1 rounded-[var(--radius)] border border-[var(--ochre)] bg-[var(--ochre-soft)] px-4 py-2 text-base font-medium text-[var(--ochre)] disabled:opacity-50"
-              >
-                {text}
-              </button>
-            ))}
-          </div>
-          <p className="mt-2 text-sm text-[var(--dim)]">
-            One tap, counted without your name. It's the number CounselEd's
-            future runs on.
-          </p>
+          <AfterForm
+            key={latestReplyKey}
+            onAnswered={markAfterAnswered}
+          />
         </section>
       )}
-      {hasCounselorReply && tapped && (
+      {latestReplyKey !== null && afterAnswered && (
         <p className="mt-10 border-t border-[var(--border)] pt-6 text-base text-[var(--dim)]">
-          Thank you — your tap is counted on the numbers page.
+          Thank you — your answers are counted on the numbers page, and
+          they steer what gets fixed.
         </p>
       )}
 
@@ -893,11 +940,18 @@ function CounselView({
           </div>
           <p className="mt-3 text-sm text-[var(--dim)]">
             Sharing is your choice, never a default. Sharing sends only the
-            pattern: a count of one shared snapshot, the plan's topic if
-            the counselor classified that reply, and your answer to
-            “was this useful” on the general form — counted without your
+            pattern: a count of one shared snapshot, and the plan's topic
+            if the counselor classified that reply — counted without your
             name. Your plan's words are never sent and never stored.
           </p>
+          {saveAskOpen && latestReplyKey !== null && !afterAnswered && (
+            <div className="mt-6 border-t border-[var(--border)] pt-5">
+              <AfterForm
+                key={latestReplyKey}
+                onAnswered={markAfterAnswered}
+              />
+            </div>
+          )}
         </section>
       )}
 
@@ -924,7 +978,7 @@ function CounselView({
           The counsel above is free for everyone — no form, no account. A
           searched answer goes further and costs more to run, so it asks
           one thing in exchange: the general form above, filled in to at
-          least 75% — four of its five questions. The counselor then uses
+          least 75% — six of its seven questions. The counselor then uses
           your question and your form answers to edit your question into a
           well-rounded one. You see the edited question first, and the
           searched answer runs on that question — not your rough draft.
@@ -1049,6 +1103,122 @@ function CounselView({
   );
 }
 
+// The after-form: the measure, asked kindly once an answer exists to
+// judge. It appears in two places — after the newest counselor reply,
+// and at the plan's save — and once it is answered for a reply, it
+// shows nowhere for that reply again. Only patterns are counted: the
+// two tap answers, and the written line classified into a theme and
+// thrown away.
+function AfterForm({ onAnswered }: { onAnswered: () => void }) {
+  const queryClient = useQueryClient();
+  const unclearId = useId();
+  const [nextStep, setNextStep] = useState<NextStep | null>(null);
+  const [useful, setUseful] = useState<Useful | null>(null);
+  const [unclear, setUnclear] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const submitMutation = useMutation({
+    mutationFn: async () =>
+      api.submitAfterForm({
+        ...(nextStep ? { nextStep } : {}),
+        ...(useful ? { useful } : {}),
+        ...(unclear.trim() ? { unclearText: unclear.trim() } : {}),
+      }),
+    onSuccess: () => {
+      onAnswered();
+      void queryClient.invalidateQueries({ queryKey: ["numbers"] });
+    },
+    onError: (err) => {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "That didn't go through — thank you for trying.",
+      );
+    },
+  });
+
+  return (
+    <div>
+      <h2 className="font-[family-name:var(--font-display)] text-xl">
+        Before you go
+      </h2>
+      <p className="mt-2 max-w-xl text-base text-[var(--dim)]">
+        Three quick questions about that answer — two taps and one
+        optional line. Your answers are counted without your name, and
+        they steer what gets fixed. Skip it freely; nothing here is
+        owed.
+      </p>
+      <form
+        className="mt-5 flex flex-col gap-6"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!nextStep && !useful && unclear.trim().length === 0) {
+            setError(
+              "Tap an answer first — or just skip it; nothing here is owed.",
+            );
+            return;
+          }
+          setError(null);
+          submitMutation.mutate();
+        }}
+      >
+        <ChipGroup
+          legend="Do you have a next step now?"
+          options={[
+            ["clear", "Yes"],
+            ["sort_of", "Partly"],
+            ["not_yet", "Not yet"],
+          ]}
+          value={nextStep}
+          onChange={(v) => setNextStep(v as NextStep)}
+        />
+        <ChipGroup
+          legend="Was this useful?"
+          options={[
+            ["yes", "Yes"],
+            ["partly", "Partly"],
+            ["no", "Not really"],
+          ]}
+          value={useful}
+          onChange={(v) => setUseful(v as Useful)}
+        />
+        <div>
+          <label htmlFor={unclearId} className="text-base font-medium">
+            What's still unclear?{" "}
+            <span className="font-normal text-[var(--dim)]">(optional)</span>
+          </label>
+          <input
+            id={unclearId}
+            type="text"
+            value={unclear}
+            onChange={(e) => setUnclear(e.target.value)}
+            placeholder="One line is plenty"
+            className="mt-2 min-h-11 w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-base"
+          />
+          <p className="mt-2 text-sm text-[var(--dim)]">
+            This line is counted into a theme — where answers fall short —
+            and then thrown away. It is never stored or shown.
+          </p>
+        </div>
+        {error && (
+          <p role="alert" className="text-base text-red-700 dark:text-red-400">
+            {error}
+          </p>
+        )}
+        <div>
+          <button
+            type="submit"
+            disabled={submitMutation.isPending}
+            className="min-h-11 rounded-[var(--radius)] bg-[var(--accent)] px-6 py-2 text-base font-semibold text-white disabled:opacity-50 dark:text-[#101613]"
+          >
+            {submitMutation.isPending ? "Sending…" : "Send"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 function ChipGroup(props: {
   legend: string;
   options: readonly (readonly [string, string])[];
@@ -1100,7 +1270,7 @@ function GeneralForm({
       setSavedNote(
         result.gate.unlocked
           ? `Saved — your form is at ${result.gate.percent}%, and searched answers are unlocked.`
-          : `Saved — your form is at ${result.gate.percent}%. Searched answers unlock at 75% (four of five).`,
+          : `Saved — your form is at ${result.gate.percent}%. Searched answers unlock at 75% (six of seven).`,
       );
       void queryClient.invalidateQueries({ queryKey: ["numbers"] });
     },
@@ -1122,14 +1292,13 @@ function GeneralForm({
         The general form
       </h2>
       <p className="mt-2 text-base text-[var(--dim)]">
-        Five quick questions — all taps, plus one optional line. No name,
-        no email: the answers are counted as patterns, worth nothing to
-        sell and a great deal to steer by. Basic counsel never asks for
-        this form. The form does two jobs: it shows what beginners
-        actually struggle with, and at 75% — four of five answered — it
-        unlocks searched answers, because your answers are the context
-        the counselor uses to shape your question into a well-rounded
-        one.
+        Seven quick questions — five taps and two optional lines. No
+        name, no email: the tap answers are counted as patterns, worth
+        nothing to sell and a great deal to steer by. Basic counsel never
+        asks for this form. Its one job is shaping the search: your
+        answers are the context the counselor uses to edit your question
+        into a well-rounded one, and at 75% — six of seven answered —
+        searched answers unlock.
       </p>
       <p className="mt-3 text-base font-medium" role="status">
         {gate.answeredCount} of {gate.fieldCount} answered — {gate.percent}%
@@ -1152,7 +1321,7 @@ function GeneralForm({
           e.preventDefault();
           if (answeredCount(answers) === 0) {
             setError(
-              "Tap at least one answer first. You can save the form at any point, and searched answers unlock at four of five.",
+              "Tap at least one answer first. You can save the form at any point, and searched answers unlock at six of seven.",
             );
             return;
           }
@@ -1172,8 +1341,46 @@ function GeneralForm({
           value={answers.who}
           onChange={(v) => onChange({ ...answers, who: v as Who })}
         />
+        <div>
+          <ChipGroup
+            legend="2. Where are you?"
+            options={[
+              ["us", "United States"],
+              ["canada", "Canada"],
+              ["uk", "United Kingdom"],
+              ["eu", "European Union"],
+              ["elsewhere", "Somewhere else"],
+            ]}
+            value={answers.region}
+            onChange={(v) => onChange({ ...answers, region: v as Region })}
+          />
+          {answers.region === "us" && (
+            <div className="mt-4">
+              <label htmlFor="state-line" className="text-base font-medium">
+                Your state{" "}
+                <span className="font-normal text-[var(--dim)]">
+                  (optional — so much turns on it)
+                </span>
+              </label>
+              <input
+                id="state-line"
+                type="text"
+                value={answers.state}
+                onChange={(e) =>
+                  onChange({ ...answers, state: e.target.value })
+                }
+                placeholder="e.g. Illinois"
+                className="mt-2 min-h-11 w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-base"
+              />
+              <p className="mt-2 text-sm text-[var(--dim)]">
+                Your state only helps shape a searched question. It is
+                never stored and never counted.
+              </p>
+            </div>
+          )}
+        </div>
         <ChipGroup
-          legend="2. What did you come in with?"
+          legend="3. What did you come in with?"
           options={[
             ["idea", "An idea"],
             ["problem", "A problem"],
@@ -1184,18 +1391,48 @@ function GeneralForm({
           onChange={(v) => onChange({ ...answers, cameWith: v as CameWith })}
         />
         <ChipGroup
-          legend="3. Do you have a next step now?"
+          legend="4. What is this for?"
           options={[
-            ["clear", "Yes — clear"],
-            ["sort_of", "Sort of"],
-            ["not_yet", "Not yet"],
+            ["start_something", "Start something"],
+            ["fix_problem", "Fix a problem"],
+            ["make_decision", "Make a decision"],
+            ["learn_something", "Learn something"],
           ]}
-          value={answers.nextStep}
-          onChange={(v) => onChange({ ...answers, nextStep: v as NextStep })}
+          value={answers.purpose}
+          onChange={(v) => onChange({ ...answers, purpose: v as Purpose })}
+        />
+        <ChipGroup
+          legend="5. Where are you in it?"
+          options={[
+            ["not_started", "Haven't started"],
+            ["stuck", "Started and stuck"],
+            ["nearly_there", "Nearly there"],
+          ]}
+          value={answers.stage}
+          onChange={(v) => onChange({ ...answers, stage: v as Stage })}
         />
         <div>
+          <label htmlFor="tried-line" className="text-base font-medium">
+            6. What have you already tried?{" "}
+            <span className="font-normal text-[var(--dim)]">(optional)</span>
+          </label>
+          <input
+            id="tried-line"
+            type="text"
+            value={answers.tried}
+            onChange={(e) => onChange({ ...answers, tried: e.target.value })}
+            placeholder="One line is plenty"
+            className="mt-2 min-h-11 w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-base"
+          />
+          <p className="mt-2 text-sm text-[var(--dim)]">
+            This line only helps shape a searched question, so the answer
+            doesn't hand back what already failed. It is never stored and
+            never counted.
+          </p>
+        </div>
+        <div>
           <label htmlFor="confusion-line" className="text-base font-medium">
-            4. What was the most confusing part?{" "}
+            7. What was the most confusing part?{" "}
             <span className="font-normal text-[var(--dim)]">(optional)</span>
           </label>
           <input
@@ -1214,16 +1451,6 @@ function GeneralForm({
             shape your question; it is not kept then either.
           </p>
         </div>
-        <ChipGroup
-          legend="5. Was this useful?"
-          options={[
-            ["yes", "Yes"],
-            ["partly", "Partly"],
-            ["no", "No"],
-          ]}
-          value={answers.useful}
-          onChange={(v) => onChange({ ...answers, useful: v as Useful })}
-        />
         {error && (
           <p role="alert" className="text-base text-red-700 dark:text-red-400">
             {error}
@@ -1326,8 +1553,7 @@ function NumbersView({
       <p className="mt-3 max-w-xl text-base text-[var(--dim)]">
         Everything CounselEd learns, it learns in patterns: counts and
         themes, never anyone's words. This page shows that learning,
-        live — anyone can check it, including a university, when the
-        time comes.
+        live — anyone can check it.
       </p>
 
       {nothingYet && (
@@ -1363,8 +1589,9 @@ function NumbersView({
         </h2>
         {taps === 0 ? (
           <p className="mt-2 text-base text-[var(--dim)]">
-            No usefulness taps yet. After a conversation, one tap — yes,
-            partly, or no — is the measure the service steers by.
+            No usefulness answers yet. After an answer, a little form
+            asks — yes, partly, or not really — and that is the measure
+            the service steers by.
           </p>
         ) : (
           <div className="mt-3">
@@ -1427,9 +1654,24 @@ function NumbersView({
         />
         <BreakdownList title="Who's coming" rows={data.who} labels={WHO_LABELS} />
         <BreakdownList
+          title="Where they're coming from"
+          rows={data.region}
+          labels={REGION_LABELS}
+        />
+        <BreakdownList
           title="What they come in with"
           rows={data.cameWith}
           labels={CAME_LABELS}
+        />
+        <BreakdownList
+          title="What it's for"
+          rows={data.purpose}
+          labels={PURPOSE_LABELS}
+        />
+        <BreakdownList
+          title="Where they are in it"
+          rows={data.stage}
+          labels={STAGE_LABELS}
         />
         <BreakdownList
           title="Do they leave with a next step?"
@@ -1440,9 +1682,11 @@ function NumbersView({
 
       <p className="mt-10 border-t border-[var(--border)] pt-5 text-sm text-[var(--dim)]">
         How to read this page: conversations are never stored, so there is
-        nothing here to quote anyone with. The written lines from the
-        feedback form are counted into themes and thrown away — the themes
-        above are all that is left of them.
+        nothing here to quote anyone with. The confusing-part lines — on
+        the general form, and in the little form after an answer — are
+        counted into themes and thrown away; the themes above are all
+        that is left of them. A state and what someone already tried are
+        never stored either: they only help shape a searched question.
       </p>
     </div>
   );
@@ -1470,16 +1714,12 @@ function AboutView() {
             ["Home", "Its own solo site — this page. Anyone walks in; no account, no paywall."],
             ["First audience", "LinkedIn."],
             [
-              "University timing",
-              "Not yet. It comes once the working site is live, data is coming in, and the data shows the counselor is useful — soon after that. The numbers page is the evidence this timing runs on.",
-            ],
-            [
               "Launch order",
               "Pilot first, then the owner's copy approval, then public — the site and the open-source repo together.",
             ],
             [
               "Search gate",
-              "Basic counsel is free and ungated for everyone. Searched answers unlock when the general form is filled in to 75% — four of its five questions. The counselor then uses the form's answers to edit the visitor's question into a well-rounded one, shows it to the visitor, and the searched answer runs on that edited question.",
+              "Basic counsel is free and ungated for everyone. Searched answers unlock when the general form is filled in to 75% — six of its seven questions. The counselor then uses the form's answers to edit the visitor's question into a well-rounded one, shows it to the visitor, and the searched answer runs on that edited question.",
             ],
           ].map(([term, def]) => (
             <div key={term} className="border-t border-[var(--border)] pt-3">
@@ -1611,10 +1851,9 @@ function AboutView() {
           stored on the server. What the site keeps is patterns: counts
           without names, topic and theme tallies, and form answers as
           categories. That holds even for a snapshot you choose to share:
-          only the pattern travels — a count of one shared snapshot, its
-          topic if the counselor classified that reply, and your answer to
-          “was this useful” on the general form — counted without your
-          name. The snapshot's words never leave your device.
+          only the pattern travels — a count of one shared snapshot, and
+          its topic if the counselor classified that reply — counted
+          without your name. The snapshot's words never leave your device.
         </p>
       </section>
 
