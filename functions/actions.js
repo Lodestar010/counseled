@@ -148,7 +148,7 @@ const SEARCH_SYSTEM = [
 ].join(" ");
 
 const SEARCH_CAPACITY_MESSAGE =
-  "Today's searched answers are used up — searched answers run on a smaller daily allowance than regular counsel, and it is spent. Regular counsel is still open below, and searched answers return tomorrow.";
+  "Today's searched answers are used up — they run on a smaller daily allowance than regular counsel, and today's is spent. Regular counsel is still open, and searched answers return tomorrow.";
 
 const GATE_LOCKED_MESSAGE =
   "Searched answers open once the general form is filled in to 75% — four of its five questions. Your answers so far are saved on this device; finish the form and the search is yours.";

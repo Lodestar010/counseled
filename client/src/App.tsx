@@ -446,7 +446,7 @@ function CounselView({
         vars.message,
         vars.history,
         result,
-        `One moment — the counselor answers everyone in turn. Give it about ${result.retryAfterSeconds ?? 4} seconds and send again; your words are still in the box below.`,
+        `One moment — the counselor answers everyone in turn. Wait about ${result.retryAfterSeconds ?? 4} seconds and send again; your words are still in the box below.`,
       );
       if (applied) setDraft("");
     },
@@ -474,7 +474,7 @@ function CounselView({
     onSuccess: (result: RefineResult, vars) => {
       if (result.status === "paced") {
         setSearchNotice(
-          `One moment — the counselor answers everyone in turn. Give it about ${result.retryAfterSeconds ?? 4} seconds and try again; your question is still in the box.`,
+          `One moment — the counselor answers everyone in turn. Wait about ${result.retryAfterSeconds ?? 4} seconds and try again; your question is still in the box.`,
         );
         return;
       }
@@ -516,7 +516,7 @@ function CounselView({
         vars.editedQuestion,
         thread,
         result,
-        `One moment — give it about ${result.retryAfterSeconds ?? 4} seconds and run the searched answer again; the edited question is still here.`,
+        `One moment — wait about ${result.retryAfterSeconds ?? 4} seconds and run the searched answer again; the edited question is still here.`,
       );
       if (applied) {
         setEditedQuestion(null);
@@ -669,12 +669,12 @@ function CounselView({
         <p className="mt-5 max-w-xl text-base">
           <strong className="font-semibold">What free means for this build:</strong>{" "}
           basic counsel is free for everyone — no account, no form, nothing
-          to pay, ever. Searched answers run on a smaller daily allowance —
+          to pay, ever. Searched answers get a smaller daily allowance —
           30 a day, the free search tier's real allowance — so they ask one
           thing in exchange: the general form below, filled in to 75%.
-          Nothing here can bill anyone — when a day's free capacity is used
-          up, the counselor says so and closes until tomorrow. And there is
-          nothing here to breach: no accounts, no passwords, no stored
+          Nothing here can bill anyone. When a day's free capacity runs
+          out, the counselor says so and closes until tomorrow. And there
+          is nothing here to breach: no accounts, no passwords, no stored
           conversations.
         </p>
       </header>
@@ -834,8 +834,8 @@ function CounselView({
             ))}
           </div>
           <p className="mt-2 text-sm text-[var(--dim)]">
-            One tap, counted anonymously. It's the number CounselEd's future
-            runs on.
+            One tap, counted without your name. It's the number CounselEd's
+            future runs on.
           </p>
         </section>
       )}
@@ -893,10 +893,10 @@ function CounselView({
           </div>
           <p className="mt-3 text-sm text-[var(--dim)]">
             Sharing is your choice, never a default. Sharing sends only the
-            pattern — a count of one shared snapshot, the plan's topic when
-            the counselor classified that reply, and whether it helped when
-            you answered that question on the general form — counted
-            anonymously. Your plan's words are never sent and never stored.
+            pattern: a count of one shared snapshot, the plan's topic if
+            the counselor classified that reply, and your answer to
+            “was this useful” on the general form — counted without your
+            name. Your plan's words are never sent and never stored.
           </p>
         </section>
       )}
@@ -924,11 +924,10 @@ function CounselView({
           The counsel above is free for everyone — no form, no account. A
           searched answer goes further and costs more to run, so it asks
           one thing in exchange: the general form above, filled in to at
-          least 75% — four of its five questions. Then the counselor takes
-          your question and your form answers and edits your question into
-          a well-rounded one. You see the edited question first, and that
-          question — not your rough draft — is what the searched answer
-          runs on.
+          least 75% — four of its five questions. The counselor then uses
+          your question and your form answers to edit your question into a
+          well-rounded one. You see the edited question first, and the
+          searched answer runs on that question — not your rough draft.
         </p>
         {searchCapacity !== undefined && (
           <p className="mt-3 text-sm text-[var(--dim)]">
@@ -969,9 +968,9 @@ function CounselView({
               {editedQuestion}
             </p>
             <p className="mt-3 text-sm text-[var(--dim)]">
-              This edited question is the one the searched answer runs on.
-              It joins the conversation above, so the answer lands where
-              you're already reading.
+              The searched answer runs on this edited question. It joins
+              the conversation above, so the answer lands where you're
+              already reading.
             </p>
             <div className="mt-4 flex flex-col gap-2 sm:flex-row">
               <button
@@ -1123,13 +1122,14 @@ function GeneralForm({
         The general form
       </h2>
       <p className="mt-2 text-base text-[var(--dim)]">
-        Five quick questions, all taps and one optional line. No name, no
-        email — the answers are counted as patterns, worth nothing to sell
-        and a great deal to steer by. Basic counsel never asks for this
-        form. It does two jobs: it shows what beginners actually struggle
-        with, and at 75% — four of five answered — it unlocks searched
-        answers, because your answers are the context the counselor uses
-        to shape your question into a well-rounded one.
+        Five quick questions — all taps, plus one optional line. No name,
+        no email: the answers are counted as patterns, worth nothing to
+        sell and a great deal to steer by. Basic counsel never asks for
+        this form. The form does two jobs: it shows what beginners
+        actually struggle with, and at 75% — four of five answered — it
+        unlocks searched answers, because your answers are the context
+        the counselor uses to shape your question into a well-rounded
+        one.
       </p>
       <p className="mt-3 text-base font-medium" role="status">
         {gate.answeredCount} of {gate.fieldCount} answered — {gate.percent}%
@@ -1152,7 +1152,7 @@ function GeneralForm({
           e.preventDefault();
           if (answeredCount(answers) === 0) {
             setError(
-              "Tap at least one answer first — the form saves at any completion, and searched answers unlock at four of five.",
+              "Tap at least one answer first. You can save the form at any point, and searched answers unlock at four of five.",
             );
             return;
           }
@@ -1209,9 +1209,9 @@ function GeneralForm({
           />
           <p className="mt-2 text-sm text-[var(--dim)]">
             This line is counted into a theme — where beginners get stuck —
-            and then discarded. The line itself is never stored or shown.
-            When you ask for a searched answer, the counselor may use it,
-            once, to shape your question; it is not kept then either.
+            and then thrown away. It is never stored or shown. When you
+            ask for a searched answer, the counselor may use it once to
+            shape your question; it is not kept then either.
           </p>
         </div>
         <ChipGroup
@@ -1325,16 +1325,16 @@ function NumbersView({
       </h1>
       <p className="mt-3 max-w-xl text-base text-[var(--dim)]">
         Everything CounselEd learns, it learns in patterns: counts and
-        themes, never anyone's words. This page is that learning, live — the
-        same page anyone can check, including a university, when the time
-        comes.
+        themes, never anyone's words. This page shows that learning,
+        live — anyone can check it, including a university, when the
+        time comes.
       </p>
 
       {nothingYet && (
         <div className="mt-6 rounded-[var(--radius)] bg-[var(--accent-soft)] px-4 py-4">
           <p className="text-base">
             Nothing counted yet — the counters start with the first real
-            visitor, and everything here will be real because it's counted
+            visitor. Everything here will be real, because it's counted
             as it happens.
           </p>
           <button
@@ -1364,7 +1364,7 @@ function NumbersView({
         {taps === 0 ? (
           <p className="mt-2 text-base text-[var(--dim)]">
             No usefulness taps yet. After a conversation, one tap — yes,
-            partly, or no — is the measure this service steers by.
+            partly, or no — is the measure the service steers by.
           </p>
         ) : (
           <div className="mt-3">
@@ -1398,7 +1398,7 @@ function NumbersView({
         <p className="mt-2 text-base">
           {data.today.counselReplies} answers given ·{" "}
           {data.capacity.remainingToday} of today's {data.capacity.capPerDay}{" "}
-          free-capacity answers left. When the day's capacity is used up,
+          free answers left. When the day's capacity is used up,
           the counselor closes honestly until tomorrow — it never quietly
           starts spending money.
         </p>
@@ -1406,11 +1406,11 @@ function NumbersView({
           {data.today.searches} searched answers given ·{" "}
           {data.searchCapacity.remainingToday} of today's{" "}
           {data.searchCapacity.capPerDay} searched answers left. That cap
-          is the free search tier's real allowance: the free tier provides
-          1,000 search credits a month, one basic search runs per searched
-          answer, so 30 a day keeps the month inside that pool. Each
-          searched answer runs on a question the counselor shaped from the
-          visitor's own question and their general-form answers.
+          is the free search tier's real allowance: the free tier gives
+          1,000 search credits a month, and one basic search runs per
+          searched answer, so 30 a day keeps the month inside that pool.
+          Each searched answer runs on a question the counselor shaped
+          from the visitor's question and their form answers.
         </p>
       </section>
 
@@ -1441,8 +1441,8 @@ function NumbersView({
       <p className="mt-10 border-t border-[var(--border)] pt-5 text-sm text-[var(--dim)]">
         How to read this page: conversations are never stored, so there is
         nothing here to quote anyone with. The written lines from the
-        feedback form are counted into themes and discarded — the themes
-        above are all that remains of them.
+        feedback form are counted into themes and thrown away — the themes
+        above are all that is left of them.
       </p>
     </div>
   );
@@ -1471,7 +1471,7 @@ function AboutView() {
             ["First audience", "LinkedIn."],
             [
               "University timing",
-              "Not yet. Once the working site is live, data is coming in, and the data shows it's useful — soon afterwards. The numbers page is the evidence that timing runs on.",
+              "Not yet. It comes once the working site is live, data is coming in, and the data shows the counselor is useful — soon after that. The numbers page is the evidence this timing runs on.",
             ],
             [
               "Launch order",
@@ -1479,7 +1479,7 @@ function AboutView() {
             ],
             [
               "Search gate",
-              "Basic counsel is free and ungated for everyone. Searched answers unlock when the general form is filled in to 75% — four of its five questions — and the counselor edits the visitor's question using the form's context into a well-rounded question, shown to the visitor; that edited question is what the searched answer runs on.",
+              "Basic counsel is free and ungated for everyone. Searched answers unlock when the general form is filled in to 75% — four of its five questions. The counselor then uses the form's answers to edit the visitor's question into a well-rounded one, shows it to the visitor, and the searched answer runs on that edited question.",
             ],
           ].map(([term, def]) => (
             <div key={term} className="border-t border-[var(--border)] pt-3">
@@ -1499,17 +1499,17 @@ function AboutView() {
         <div className="mt-3 flex flex-col gap-3 text-base">
           <p>
             Free means the service runs only on free capacity, at an AI
-            service level: the counselor's answers and the searched answers
-            both draw on daily allowances that cost nothing and cannot bill
-            anyone. When an allowance is used up, that part of the service
-            says so honestly and closes until tomorrow.
+            service level. The counselor's answers and the searched
+            answers both draw on daily allowances that cost nothing and
+            cannot bill anyone. When an allowance is used up, that part of
+            the service says so honestly and closes until tomorrow.
           </p>
           <p>
             Basic counsel is free and ungated — anyone can ask, no form, no
             account. Searched answers are gated by the general form at 75%
-            completion. That is not a paywall: the form's context is what
-            lets the counselor turn a rough question into a well-rounded
-            one, and searched answers are the scarcer resource, so the
+            completion. That is not a paywall: the form's answers are what
+            let the counselor turn a rough question into a well-rounded
+            one, and searched answers are the scarcer resource. So the
             exchange is stated here, upfront — the form's answers, counted
             as patterns, in return for the search.
           </p>
@@ -1525,7 +1525,7 @@ function AboutView() {
             which are shown with the answer. The gate, the edited
             question, and the daily search cap — 30 searched answers a
             day, the free search tier's real allowance — are the deal:
-            the form's context shapes the question, and the search runs
+            the form's answers shape the question, and the search runs
             on that question alone.
           </p>
         </div>
@@ -1538,26 +1538,26 @@ function AboutView() {
         <div className="mt-3 flex flex-col gap-3 text-base">
           <p>
             The counselor runs on free-tier capacity only. No paid access is
-            attached anywhere as a fallback, so the service cannot spend
-            money on its own: when the day's free capacity is used up, the
+            attached anywhere as a backup, so the service cannot spend
+            money on its own. When the day's free capacity is used up, the
             counselor says so in its own voice and closes until tomorrow.
             The worst case is a closed door for the day — never a bill.
           </p>
           <p>
-            Fair-use pacing answers everyone in turn, so one visitor — or
-            one script — can't use up the day for everyone else. And there
+            The pacing answers everyone in turn, so one visitor — or one
+            script — can't use up the day for everyone else. And there
             is nothing here worth stealing: no accounts, no passwords, and
             no stored conversations.
           </p>
           <p>
             Searched answers have their own, smaller daily allowance: 30 a
             day. That is the free search tier's real allowance — Tavily's
-            free tier provides 1,000 search credits a month, and one basic
+            free tier gives 1,000 search credits a month, and one basic
             search runs per searched answer, so 30 a day keeps the month
             inside that pool. Each one runs on a question the counselor
-            edited from the visitor's question and their general-form
-            answers — the edited question is shown to the visitor before
-            anything runs on it.
+            edited from the visitor's question and their form answers —
+            the edited question is shown to the visitor before anything
+            runs on it.
           </p>
           <p>
             CounselEd carries the standing support line:{" "}
@@ -1595,8 +1595,8 @@ function AboutView() {
           </p>
           <p>
             CounselEd has asked Muse to sponsor the free tier's running
-            capacity — credited here, in the flow of the service's own
-            words, rather than in any advertisement or placement.
+            capacity — credited here, in the service's own words, not in
+            any advertisement or placement.
           </p>
         </div>
       </section>
@@ -1608,13 +1608,13 @@ function AboutView() {
         <p className="mt-3 text-base">
           Your conversations stay on your device — this page keeps your
           thread in your own browser, and the counselor's answers are never
-          stored on the server. What the site keeps is patterns: anonymous
-          counts, topic and theme tallies, and form answers as categories.
-          That holds even for a snapshot you choose to share: only the
-          pattern travels — a count of one shared snapshot, its topic when
-          the counselor classified that reply, and whether it helped when
-          you answered that question on the general form — counted
-          anonymously. The snapshot's words never leave your device.
+          stored on the server. What the site keeps is patterns: counts
+          without names, topic and theme tallies, and form answers as
+          categories. That holds even for a snapshot you choose to share:
+          only the pattern travels — a count of one shared snapshot, its
+          topic if the counselor classified that reply, and your answer to
+          “was this useful” on the general form — counted without your
+          name. The snapshot's words never leave your device.
         </p>
       </section>
 
