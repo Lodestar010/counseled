@@ -1,0 +1,25 @@
+# CounselEd — standalone Cloudflare Pages project.
+#
+# Deploy:  bun install && bun run build && wrangler pages deploy
+# (wrangler reads this file from the project root; the static client
+# is built into ./public and the actions live in ./functions.)
+#
+# Before the first deploy, create the D1 database and put its id
+# below, then apply d1/schema.sql — see SETUP.md.
+
+name = "counseled"
+pages_build_output_dir = "./public"
+compatibility_date = "2025-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+# The counselor's engine. No API token is needed at runtime: the
+# binding runs the model on the account's Workers AI capacity.
+[ai]
+binding = "AI"
+
+# Counters, category counts, and per-session pacing. Nothing else is
+# stored server-side — there is no conversation table by design.
+[[d1_databases]]
+binding = "DB"
+database_name = "counseled"
+database_id = "YOUR_D1_DATABASE_ID"
