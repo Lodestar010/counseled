@@ -806,6 +806,112 @@ function CounselView({
         </form>
       </section>
 
+      {hasCounselorReply && !tapped && (
+        <section
+          aria-label="Was this useful"
+          className="mt-10 border-t border-[var(--border)] pt-6"
+        >
+          <p className="font-[family-name:var(--font-display)] text-lg">
+            Was this useful?
+          </p>
+          <div className="mt-3 flex gap-2">
+            {(
+              [
+                ["yes", "Yes"],
+                ["partly", "Partly"],
+                ["no", "No"],
+              ] as const
+            ).map(([value, text]) => (
+              <button
+                key={value}
+                type="button"
+                disabled={usefulnessMutation.isPending}
+                onClick={() => usefulnessMutation.mutate(value)}
+                className="min-h-11 flex-1 rounded-[var(--radius)] border border-[var(--ochre)] bg-[var(--ochre-soft)] px-4 py-2 text-base font-medium text-[var(--ochre)] disabled:opacity-50"
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-sm text-[var(--dim)]">
+            One tap, counted anonymously. It's the number CounselEd's future
+            runs on.
+          </p>
+        </section>
+      )}
+      {hasCounselorReply && tapped && (
+        <p className="mt-10 border-t border-[var(--border)] pt-6 text-base text-[var(--dim)]">
+          Thank you — your tap is counted on the numbers page.
+        </p>
+      )}
+
+      {plan && (
+        <section
+          aria-label="Your plan"
+          className="mt-10 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-5"
+        >
+          <h2 className="font-[family-name:var(--font-display)] text-xl">
+            Your next step
+          </h2>
+          <p className="mt-2 font-[family-name:var(--font-display)] text-lg whitespace-pre-wrap">
+            {plan}
+          </p>
+          <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            <button
+              type="button"
+              onClick={saveCopy}
+              className="min-h-11 rounded-[var(--radius)] bg-[var(--accent)] px-4 py-2 text-base font-medium text-white dark:text-[#101613]"
+            >
+              Save a copy on this device
+            </button>
+            {sharedPlan === plan ? (
+              <p className="flex min-h-11 items-center px-2 text-base text-[var(--accent)]">
+                Shared — thank you. Only the pattern was counted; your words
+                stayed on this device.
+              </p>
+            ) : (
+              <button
+                type="button"
+                disabled={shareMutation.isPending}
+                onClick={() => shareMutation.mutate(plan)}
+                className="min-h-11 rounded-[var(--radius)] border border-[var(--accent)] px-4 py-2 text-base font-medium text-[var(--accent)] disabled:opacity-50"
+              >
+                {shareMutation.isPending
+                  ? "Sharing…"
+                  : "Share the pattern with CounselEd"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() =>
+                formRef.current?.scrollIntoView({ behavior: "smooth" })
+              }
+              className="min-h-11 px-3 py-2 text-base text-[var(--dim)] underline"
+            >
+              Answer the general form
+            </button>
+          </div>
+          <p className="mt-3 text-sm text-[var(--dim)]">
+            Sharing is your choice, never a default. Sharing sends only the
+            pattern — a count of one shared snapshot, the plan's topic when
+            the counselor classified that reply, and whether it helped when
+            you answered that question on the general form — counted
+            anonymously. Your plan's words are never sent and never stored.
+          </p>
+        </section>
+      )}
+
+      <div ref={formRef}>
+        <GeneralForm
+          answers={answers}
+          onChange={updateAnswers}
+          gate={gate}
+          onGoSearch={() =>
+            searchRef.current?.scrollIntoView({ behavior: "smooth" })
+          }
+        />
+      </div>
+
       <section
         ref={searchRef}
         aria-label="Searched answers"
@@ -817,7 +923,7 @@ function CounselView({
         <p className="mt-2 max-w-xl text-base text-[var(--dim)]">
           The counsel above is free for everyone — no form, no account. A
           searched answer goes further and costs more to run, so it asks
-          one thing in exchange: the general form below, filled in to at
+          one thing in exchange: the general form above, filled in to at
           least 75% — four of its five questions. Then the counselor takes
           your question and your form answers and edits your question into
           a well-rounded one. You see the edited question first, and that
@@ -940,112 +1046,6 @@ function CounselView({
           </p>
         )}
       </section>
-
-      {hasCounselorReply && !tapped && (
-        <section
-          aria-label="Was this useful"
-          className="mt-10 border-t border-[var(--border)] pt-6"
-        >
-          <p className="font-[family-name:var(--font-display)] text-lg">
-            Was this useful?
-          </p>
-          <div className="mt-3 flex gap-2">
-            {(
-              [
-                ["yes", "Yes"],
-                ["partly", "Partly"],
-                ["no", "No"],
-              ] as const
-            ).map(([value, text]) => (
-              <button
-                key={value}
-                type="button"
-                disabled={usefulnessMutation.isPending}
-                onClick={() => usefulnessMutation.mutate(value)}
-                className="min-h-11 flex-1 rounded-[var(--radius)] border border-[var(--ochre)] bg-[var(--ochre-soft)] px-4 py-2 text-base font-medium text-[var(--ochre)] disabled:opacity-50"
-              >
-                {text}
-              </button>
-            ))}
-          </div>
-          <p className="mt-2 text-sm text-[var(--dim)]">
-            One tap, counted anonymously. It's the number CounselEd's future
-            runs on.
-          </p>
-        </section>
-      )}
-      {hasCounselorReply && tapped && (
-        <p className="mt-10 border-t border-[var(--border)] pt-6 text-base text-[var(--dim)]">
-          Thank you — your tap is counted on the numbers page.
-        </p>
-      )}
-
-      {plan && (
-        <section
-          aria-label="Your plan"
-          className="mt-10 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-5"
-        >
-          <h2 className="font-[family-name:var(--font-display)] text-xl">
-            Your next step
-          </h2>
-          <p className="mt-2 font-[family-name:var(--font-display)] text-lg whitespace-pre-wrap">
-            {plan}
-          </p>
-          <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-            <button
-              type="button"
-              onClick={saveCopy}
-              className="min-h-11 rounded-[var(--radius)] bg-[var(--accent)] px-4 py-2 text-base font-medium text-white dark:text-[#101613]"
-            >
-              Save a copy on this device
-            </button>
-            {sharedPlan === plan ? (
-              <p className="flex min-h-11 items-center px-2 text-base text-[var(--accent)]">
-                Shared — thank you. Only the pattern was counted; your words
-                stayed on this device.
-              </p>
-            ) : (
-              <button
-                type="button"
-                disabled={shareMutation.isPending}
-                onClick={() => shareMutation.mutate(plan)}
-                className="min-h-11 rounded-[var(--radius)] border border-[var(--accent)] px-4 py-2 text-base font-medium text-[var(--accent)] disabled:opacity-50"
-              >
-                {shareMutation.isPending
-                  ? "Sharing…"
-                  : "Share the pattern with CounselEd"}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() =>
-                formRef.current?.scrollIntoView({ behavior: "smooth" })
-              }
-              className="min-h-11 px-3 py-2 text-base text-[var(--dim)] underline"
-            >
-              Answer the general form
-            </button>
-          </div>
-          <p className="mt-3 text-sm text-[var(--dim)]">
-            Sharing is your choice, never a default. Sharing sends only the
-            pattern — a count of one shared snapshot, the plan's topic when
-            the counselor classified that reply, and whether it helped when
-            you answered that question on the general form — counted
-            anonymously. Your plan's words are never sent and never stored.
-          </p>
-        </section>
-      )}
-
-      <div ref={formRef}>
-        <GeneralForm
-          answers={answers}
-          onChange={updateAnswers}
-          gate={gate}
-          onGoSearch={() =>
-            searchRef.current?.scrollIntoView({ behavior: "smooth" })
-          }
-        />
-      </div>
     </div>
   );
 }
@@ -1574,10 +1574,19 @@ function AboutView() {
         <div className="mt-3 flex flex-col gap-3 text-base">
           <p>
             The site is the front door. The software itself is open source
-            under Apache 2.0, published on GitHub at launch — after the
-            owner's copy approval, not during the pilot — so anyone can run
-            their own. Apache 2.0 gives away the code, not the name: someone
-            else's copy is their copy, never CounselEd.
+            under Apache 2.0,{" "}
+            <a
+              href="https://github.com/Lodestar010/counseled"
+              target="_blank"
+              rel="noreferrer"
+              className="text-[var(--accent)] underline"
+            >
+              published on GitHub
+            </a>{" "}
+            at launch — after the owner's copy approval, not during the
+            pilot — so anyone can run their own. Apache 2.0 gives away the
+            code, not the name: someone else's copy is their copy, never
+            CounselEd.
           </p>
           <p>
             The paid work is the licensed version: CounselEd brought inside
